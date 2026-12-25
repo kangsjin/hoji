@@ -3,13 +3,21 @@ package main
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"net/http"
-	"strings"
 	"time"
 )
 
-type JobRequest struct {
-	Text string `json:"text"`
+type PrintDocument struct {
+	Version int         `json:"version"`
+	Lines   []PrintLine `json:"lines"`
+}
+
+type PrintLine struct {
+	Text     string `json:"text"`
+	FontSize string `json:"fontSize"`
+	Bold     bool   `json:"bold"`
+	Align    string `json:"align"`
 }
 
 func createJobHandler(db *sql.DB) http.HandlerFunc {
@@ -19,24 +27,10 @@ func createJobHandler(db *sql.DB) http.HandlerFunc {
 			return
 		}
 
-		var job JobRequest
-		err := json.NewDecoder(r.Body).Decode(&job)
-
-		if err != nil {
+		var document PrintDocument
+		if err := json.NewDecoder(r.Body).Decode(&document); err != nil {
 			http.Error(w, "invalid JSON", http.StatusBadRequest)
 			return
-		}
-
-		if strings.TrimSpace(job.Text) == "" {
-			http.Error(w, "text is required", http.StatusBadRequest)
-			return
-		}
-
-		text := job.Text
-
-		document := map[string]string{
-			"type": "text",
-			"text": text,
 		}
 
 		documentJSON, err := json.Marshal(document)
@@ -75,11 +69,55 @@ func createJobHandler(db *sql.DB) http.HandlerFunc {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
 		response := map[string]any{
-			"id":     jobID,
-			"status": "queued",
-			"text":   text,
+			"id":       jobID,
+			"status":   "queued",
+			"document": document,
 		}
 
 		json.NewEncoder(w).Encode(response)
+	}
+}
+
+func getNextJobHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		var (
+			jobID        int64
+			documentJSON string
+		)
+
+		err := db.QueryRow(`
+			SELECT id, document_json
+			FROM jobs
+			WHERE status = ?
+			ORDER BY id ASC
+			LIMIT 1
+		`, "queued").Scan(&jobID, &documentJSON)
+
+		if errors.Is(err, sql.ErrNoRows) {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		if err != nil {
+			http.Error(w, "fail to get next job", http.StatusInternalServerError)
+			return
+		}
+
+		response := struct {
+			ID       int64           `json:"id"`
+			Document json.RawMessage `json:"document"`
+		}{
+			ID:       jobID,
+			Document: json.RawMessage(documentJSON),
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(response)
+
 	}
 }
