@@ -3,6 +3,7 @@
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include "certs.h"
+#include <ArduinoJson.h>
 
 const char* API_URL = "https://api.nijoos.com/jobs/next";
 
@@ -11,6 +12,73 @@ unsigned long lastWiFiRetry = 0;
 
 const unsigned long POLL_INTERVAL = 30000;
 const unsigned long WIFI_RETRY_INTERVAL = 5000;
+
+void printSafeText(const char* text) {
+  if (text == nullptr) {
+    return;
+  }
+
+  for (size_t i = 0; text[i] != '\0'; i++) {
+    uint8_t c = static_cast<uint8_t>(text[i]);
+
+    if (c >= 0x20 && c <= 0x7E) {
+      Serial2.write(c);
+    }
+  }
+
+  Serial2.write('\n');
+}
+
+void printDocument(JsonArray lines) {
+  for (JsonObject line : lines) {
+    const char* text = line["text"] | "";
+    const char* fontSize = line["fontSize"] | "normal";
+    const char* align = line["align"] | "left";
+    bool bold = line["bold"] | false;
+
+    uint8_t alignment = 0;
+
+    if (strcmp(align, "center") == 0) {
+      alignment = 1;
+    } else if (strcmp(align, "right") == 0) {
+      alignment = 2;
+    }
+
+    uint8_t size = 0x00;
+
+    if (strcmp(fontSize, "large") == 0) {
+      size = 0x11;
+    }
+
+    Serial2.write(0x1B);
+    Serial2.write(0x61);
+    Serial2.write(alignment);
+
+    Serial2.write(0x1B);
+    Serial2.write(0x45);
+    Serial2.write(bold ? 1 : 0);
+
+    Serial2.write(0x1D);
+    Serial2.write(0x21);
+    Serial2.write(size);
+
+    printSafeText(text);
+  }
+
+  Serial2.write(0x1B);
+  Serial2.write(0x45);
+  Serial2.write(0);
+
+  Serial2.write(0x1D);
+  Serial2.write(0x21);
+  Serial2.write(0);
+
+  Serial2.write('\n');
+  Serial2.write('\n');
+  Serial2.write('\n');
+
+  Serial2.flush();
+}
 
 void pollJob() {
   if (WiFi.status() != WL_CONNECTED) {
@@ -34,8 +102,31 @@ void pollJob() {
   Serial.println(statusCode);
 
   if (statusCode == HTTP_CODE_OK) {
-    Serial.println("Job response:");
-    Serial.println(http.getString());
+    String payload = http.getString();
+
+    JsonDocument doc;
+    DeserializationError error = deserializeJson(doc, payload);
+
+    if (error) {
+      Serial.print("JSON parse failed: ");
+      Serial.println(error.c_str());
+      http.end();
+      return;
+    }
+
+    int jobId = doc["id"] | -1;
+    JsonObject document = doc["document"].as<JsonObject>();
+    int version = document["version"] | 0;
+    JsonArray lines = document["lines"].as<JsonArray>();
+
+    if (jobId < 0 || version == 0 || lines.isNull()) {
+      Serial.println("Invalid job document");
+      http.end();
+      return;
+    }
+
+    printDocument(lines);
+    Serial.println("Job printed");
   } else if (statusCode == HTTP_CODE_NO_CONTENT) {
     Serial.println("No queued job");
   }
@@ -46,6 +137,13 @@ void pollJob() {
 
 void setup() {
   Serial.begin(115200);
+
+  Serial2.begin(9600, SERIAL_8N1, -1, 17);
+  delay(2000);
+
+  const uint8_t reset[] = { 0x1B, 0x40 };
+  Serial2.write(reset, sizeof(reset));
+  Serial2.flush();
 
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
 
@@ -62,7 +160,7 @@ void setup() {
 }
 
 void loop() {
-   unsigned long now = millis();
+  unsigned long now = millis();
 
   if (WiFi.status() != WL_CONNECTED) {
     if (now - lastWiFiRetry >= WIFI_RETRY_INTERVAL) {
