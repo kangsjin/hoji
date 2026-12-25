@@ -86,8 +86,18 @@ void pollJob() {
     return;
   }
 
+  Serial.print("Wi-Fi status: ");
+  Serial.println(WiFi.status());
+
+  Serial.print("RSSI: ");
+  Serial.println(WiFi.RSSI());
+
+  Serial.print("Free heap: ");
+  Serial.println(ESP.getFreeHeap());
+
   WiFiClientSecure client;
   client.setCACert(ROOT_CA_CERTIFICATE);
+  client.setTimeout(15000);
 
   HTTPClient http;
 
@@ -99,7 +109,10 @@ void pollJob() {
   int statusCode = http.GET();
 
   Serial.print("HTTP status: ");
-  Serial.println(statusCode);
+  Serial.print(statusCode);
+  Serial.print(" (");
+  Serial.print(http.errorToString(statusCode));
+  Serial.println(")");
 
   if (statusCode == HTTP_CODE_OK) {
     String payload = http.getString();
