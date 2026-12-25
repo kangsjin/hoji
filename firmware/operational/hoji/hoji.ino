@@ -6,7 +6,18 @@
 
 const char* API_URL = "https://api.nijoos.com/health";
 
+unsigned long lastPoll = 0;
+unsigned long lastWiFiRetry = 0;
+
+const unsigned long POLL_INTERVAL = 30000;
+const unsigned long WIFI_RETRY_INTERVAL = 5000;
+
 void checkHealth() {
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("Wi-Fi unavailable - skip HTTPS request");
+    return;
+  }
+
   WiFiClientSecure client;
   client.setCACert(ROOT_CA_CERTIFICATE);
 
@@ -48,4 +59,21 @@ void setup() {
 }
 
 void loop() {
+   unsigned long now = millis();
+
+  if (WiFi.status() != WL_CONNECTED) {
+    if (now - lastWiFiRetry >= WIFI_RETRY_INTERVAL) {
+      lastWiFiRetry = now;
+
+      Serial.println("Wi-Fi disconnected - reconnecting...");
+      WiFi.reconnect();
+    }
+
+    return;
+  }
+
+  if (now - lastPoll >= POLL_INTERVAL) {
+    lastPoll = now;
+    checkHealth();
+  }
 }
