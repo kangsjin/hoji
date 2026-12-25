@@ -30,6 +30,8 @@ The request flow is:
 ```text
 Client or ESP32
         ↓ HTTPS
+Cloudflare
+        ↓ HTTPS (Full strict)
 Caddy on the VPS
         ↓ HTTP 127.0.0.1:8080
 Hoji Go server
