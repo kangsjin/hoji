@@ -4,7 +4,7 @@
 #include <HTTPClient.h>
 #include "certs.h"
 
-const char* API_URL = "https://api.nijoos.com/health";
+const char* API_URL = "https://api.nijoos.com/jobs/next";
 
 unsigned long lastPoll = 0;
 unsigned long lastWiFiRetry = 0;
@@ -12,7 +12,7 @@ unsigned long lastWiFiRetry = 0;
 const unsigned long POLL_INTERVAL = 30000;
 const unsigned long WIFI_RETRY_INTERVAL = 5000;
 
-void checkHealth() {
+void pollJob() {
   if (WiFi.status() != WL_CONNECTED) {
     Serial.println("Wi-Fi unavailable - skip HTTPS request");
     return;
@@ -33,8 +33,11 @@ void checkHealth() {
   Serial.print("HTTP status: ");
   Serial.println(statusCode);
 
-  if (statusCode > 0) {
+  if (statusCode == HTTP_CODE_OK) {
+    Serial.println("Job response:");
     Serial.println(http.getString());
+  } else if (statusCode == HTTP_CODE_NO_CONTENT) {
+    Serial.println("No queued job");
   }
 
   http.end();
@@ -55,7 +58,7 @@ void setup() {
   Serial.println("Wi-Fi connected");
   Serial.println(WiFi.localIP());
 
-  checkHealth();
+  pollJob();
 }
 
 void loop() {
@@ -74,6 +77,6 @@ void loop() {
 
   if (now - lastPoll >= POLL_INTERVAL) {
     lastPoll = now;
-    checkHealth();
+    pollJob();
   }
 }
