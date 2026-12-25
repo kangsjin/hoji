@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 )
 
@@ -121,3 +122,49 @@ func getNextJobHandler(db *sql.DB) http.HandlerFunc {
 
 	}
 }
+
+func ackJobHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+
+		jobID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.Error(w, "invalid job id", http.StatusBadRequest)
+			return
+		}
+
+		now := time.Now().UTC()
+
+		result, err := db.Exec(`
+			UPDATE jobs
+			SET status = ?, acked_at = ?, updated_at = ?
+			WHERE id = ? AND status = ?
+		`, "acked", now, now, jobID, "queued")
+
+		if err != nil {
+			http.Error(w, "failed to acknowledge job", http.StatusInternalServerError)
+			return
+		}
+
+		rows, err := result.RowsAffected()
+		if err != nil {
+			http.Error(w, "failed to check update", http.StatusInternalServerError)
+			return
+		}
+
+		if rows == 0 {
+			http.Error(w, "job not found or already acknowledged", http.StatusNotFound)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]any{
+			"id":     jobID,
+			"status": "acked",
+		})
+	}
+}
+

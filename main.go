@@ -58,6 +58,7 @@ func main() {
 	http.HandleFunc("/health", healthHandler)
 	http.HandleFunc("/jobs", createJobHandler(db))
 	http.HandleFunc("/jobs/next", getNextJobHandler(db))
+	http.HandleFunc("/jobs/{id}/ack", ackJobHandler(db))
 
 	if err := http.ListenAndServe("127.0.0.1:8080", nil); err != nil {
 		log.Fatal(err)
