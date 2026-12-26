@@ -167,4 +167,3 @@ func ackJobHandler(db *sql.DB) http.HandlerFunc {
 		})
 	}
 }
-

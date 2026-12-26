@@ -61,10 +61,27 @@ func main() {
 		log.Fatal("HOJI_API_JWT_SECRET is not set")
 	}
 
+	deviceToken := os.Getenv("HOJI_ESP32_DEVICE_TOKEN")
+	if deviceToken == "" {
+		log.Fatal("HOJI_ESP32_DEVICE_TOKEN is not set")
+	}
+
 	http.HandleFunc("/health", healthHandler)
 	http.Handle("/jobs", jwtAuthMiddleware(jwtSecret, createJobHandler(db)))
-	http.HandleFunc("/jobs/next", getNextJobHandler(db))
-	http.HandleFunc("/jobs/{id}/ack", ackJobHandler(db))
+	http.Handle(
+		"/jobs/next",
+		deviceTokenMiddleware(
+			deviceToken,
+			http.HandlerFunc(getNextJobHandler(db)),
+		),
+	)
+	http.Handle(
+		"/jobs/{id}/ack",
+		deviceTokenMiddleware(
+			deviceToken,
+			http.HandlerFunc(ackJobHandler(db)),
+		),
+	)
 
 	if err := http.ListenAndServe("127.0.0.1:8080", nil); err != nil {
 		log.Fatal(err)

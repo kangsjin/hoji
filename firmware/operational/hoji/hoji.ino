@@ -5,7 +5,7 @@
 #include "certs.h"
 #include <ArduinoJson.h>
 
-const char* API_URL = "https://api.nijoos.com/jobs/next";
+const char* API_BASE_URL = "https://api.nijoos.com/jobs";
 
 unsigned long lastPoll = 0;
 bool wifiConnecting = false;
@@ -93,12 +93,14 @@ bool acknowledgeJob(int jobId) {
   HTTPClient http;
 
   String ackURL =
-    String("https://api.nijoos.com/jobs/") + String(jobId) + "/ack";
+    String(API_BASE_URL) + "/" + String(jobId) + "/ack";
 
   if (!http.begin(client, ackURL)) {
     Serial.println("ACK HTTPS setup failed");
     return false;
   }
+
+  http.addHeader("X-Device-Token", DEVICE_TOKEN);
 
   int statusCode = http.POST("");
 
@@ -131,10 +133,14 @@ void pollJob() {
 
   HTTPClient http;
 
-  if (!http.begin(client, API_URL)) {
+  String nextURL = String(API_BASE_URL) + "/next";
+
+  if (!http.begin(client, nextURL)) {
     Serial.println("HTTPS setup failed");
     return;
   }
+
+  http.addHeader("X-Device-Token", DEVICE_TOKEN);
 
   int statusCode = http.GET();
 
