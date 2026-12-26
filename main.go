@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"os"
 )
 
 func healthHandler(w http.ResponseWriter, r *http.Request) {
@@ -55,8 +56,13 @@ func main() {
 		log.Fatal(err)
 	}
 
+	jwtSecret := os.Getenv("HOJI_API_JWT_SECRET")
+	if jwtSecret == "" {
+		log.Fatal("HOJI_API_JWT_SECRET is not set")
+	}
+
 	http.HandleFunc("/health", healthHandler)
-	http.HandleFunc("/jobs", createJobHandler(db))
+	http.Handle("/jobs", jwtAuthMiddleware(jwtSecret, createJobHandler(db)))
 	http.HandleFunc("/jobs/next", getNextJobHandler(db))
 	http.HandleFunc("/jobs/{id}/ack", ackJobHandler(db))
 
