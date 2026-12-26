@@ -1,21 +1,22 @@
 # Hoji
 
-Hoji is a Go backend server for a personal smart printer project.
+Hoji is a personal smart-printer system. A web UI creates structured print documents, a Go server stores them in a SQLite queue, and an ESP32 retrieves and prints them on an EM5820 thermal printer.
 
 ## Why Do I Need It?
 
-Hoji stores print documents in a database and provides queued jobs when the printer requests them.
-
-The goal is to send documents to the server and print them using an ESP32 and a thermal printer. The ESP32 will contact the server over HTTPS every 30 seconds, check the print queue, retrieve a job, and send it to the printer.
+Hoji stores structured print documents and provides queued jobs when the printer requests them. The ESP32 contacts the server over HTTPS every 30 seconds, parses the document, sends ESC/POS data to the printer, and acknowledges the job.
 
 ## Current Features
 
 - `GET /health`: Check the server status
-- `POST /jobs`: Create a print job
+- `POST /jobs`: Create a structured print job
+- `GET /jobs/next`: Return the next queued job to the printer
+- `POST /jobs/{id}/ack`: Mark a printed job as acknowledged
 - Store jobs in the SQLite `jobs` table
-- Manage newly created jobs with the `queued` status
+- Authenticate API requests with UI-issued HS256 JWTs
+- Poll the API from ESP32 every 30 seconds and print through ESC/POS
 - Deploy the Go server to an Ubuntu VPS with `systemd`
-- Expose the API through `api.nijoos.com` using Caddy and HTTPS
+- Expose the API through Cloudflare, Caddy, and HTTPS
 
 ## Production Environment
 
@@ -44,40 +45,19 @@ The Go server listens on `127.0.0.1:8080`, so it is not directly exposed to the 
 ## Run Locally
 
 ```bash
-go mod tidy
-go run .
+cp .env.example .env
+make run
 ```
 
-The server runs at `http://localhost:8080`. A local SQLite database file named `printer.db` is created when the server starts.
+Set `HOJI_API_JWT_SECRET` in `.env` before running the server. The server runs at
+`http://localhost:8080`, and a local SQLite database file named `printer.db` is created
+when the server starts.
 
-## API Examples
-
-Check the server status:
+Useful commands:
 
 ```bash
-curl http://localhost:8080/health
-```
-
-Create a print job:
-
-```bash
-curl -i -X POST http://localhost:8080/jobs \
-  -H "Content-Type: application/json" \
-  -d '{"text":"오늘 할 일"}'
-```
-
-The same health check can be sent to the production API:
-
-```bash
-curl -i https://api.nijoos.com/health
-```
-
-Example response:
-
-```json
-{
-  "id": 1,
-  "status": "queued",
-  "text": "오늘 할 일"
-}
+make test
+make fmt
+make tidy
+make build
 ```
