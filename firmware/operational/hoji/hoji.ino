@@ -8,10 +8,10 @@
 const char* API_URL = "https://api.nijoos.com/jobs/next";
 
 unsigned long lastPoll = 0;
-unsigned long lastWiFiRetry = 0;
-
+bool wifiConnecting = false;
+unsigned long wifiConnectStartedAt = 0;
+const unsigned long WIFI_CONNECT_TIMEOUT = 15000;
 const unsigned long POLL_INTERVAL = 30000;
-const unsigned long WIFI_RETRY_INTERVAL = 5000;
 
 void printSafeText(const char* text) {
   if (text == nullptr) {
@@ -80,6 +80,36 @@ void printDocument(JsonArray lines) {
   Serial2.flush();
 }
 
+bool acknowledgeJob(int jobId) {
+  if (WiFi.status() != WL_CONNECTED) {
+    Serial.println("Wi-Fi unavailable - skip ACK");
+    return false;
+  }
+
+  WiFiClientSecure client;
+  client.setCACert(ROOT_CA_CERTIFICATE);
+  client.setTimeout(15000);
+
+  HTTPClient http;
+
+  String ackURL =
+    String("https://api.nijoos.com/jobs/") + String(jobId) + "/ack";
+
+  if (!http.begin(client, ackURL)) {
+    Serial.println("ACK HTTPS setup failed");
+    return false;
+  }
+
+  int statusCode = http.POST("");
+
+  Serial.print("ACK status: ");
+  Serial.println(statusCode);
+
+  http.end();
+
+  return statusCode == HTTP_CODE_OK;
+}
+
 void pollJob() {
   if (WiFi.status() != WL_CONNECTED) {
     Serial.println("Wi-Fi unavailable - skip HTTPS request");
@@ -140,13 +170,22 @@ void pollJob() {
 
     printDocument(lines);
     Serial.println("Job printed");
+
+    http.end();
+
+    if (acknowledgeJob(jobId)) {
+      Serial.println("Job acknowledged");
+    } else {
+      Serial.println("Job ACK failed");
+    }
+
+    return;
   } else if (statusCode == HTTP_CODE_NO_CONTENT) {
     Serial.println("No queued job");
   }
 
   http.end();
 }
-
 
 void setup() {
   Serial.begin(115200);
@@ -176,15 +215,28 @@ void loop() {
   unsigned long now = millis();
 
   if (WiFi.status() != WL_CONNECTED) {
-    if (now - lastWiFiRetry >= WIFI_RETRY_INTERVAL) {
-      lastWiFiRetry = now;
+    if (!wifiConnecting) {
+      Serial.println("Wi-Fi disconnected - starting connection...");
 
-      Serial.println("Wi-Fi disconnected - reconnecting...");
-      WiFi.reconnect();
+      WiFi.disconnect(false, false);
+      delay(100);
+      WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+
+      wifiConnecting = true;
+      wifiConnectStartedAt = now;
+    }
+
+    if (now - wifiConnectStartedAt >= WIFI_CONNECT_TIMEOUT) {
+      Serial.println("Wi-Fi connection timeout - restarting ESP32");
+
+      delay(100);
+      ESP.restart();
     }
 
     return;
   }
+
+  wifiConnecting = false;
 
   if (now - lastPoll >= POLL_INTERVAL) {
     lastPoll = now;
