@@ -21,6 +21,13 @@ type PrintLine struct {
 	Align    string `json:"align"`
 }
 
+type JobListItem struct {
+	ID        int64           `json:"id"`
+	Status    string          `json:"status"`
+	CreatedAt time.Time       `json:"createdAt"`
+	Document  json.RawMessage `json:"document"`
+}
+
 func createJobHandler(db *sql.DB) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -165,5 +172,70 @@ func ackJobHandler(db *sql.DB) http.HandlerFunc {
 			"id":     jobID,
 			"status": "acked",
 		})
+	}
+}
+
+func listJobsHandler(db *sql.DB) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		rows, err := db.Query(`
+		SELECT id, status, created_at, document_json
+		FROM jobs
+		ORDER BY id DESC
+	`)
+
+		if err != nil {
+			http.Error(w, "server error", http.StatusInternalServerError)
+			return
+		}
+		defer rows.Close()
+
+		// slice
+		jobs := make([]JobListItem, 0)
+
+		for rows.Next() {
+			var (
+				job          JobListItem
+				documentJSON string
+			)
+
+			err := rows.Scan(
+				&job.ID,
+				&job.Status,
+				&job.CreatedAt,
+				&documentJSON,
+			)
+			if err != nil {
+				http.Error(w, "server error", http.StatusInternalServerError)
+				return
+			}
+
+			job.Document = json.RawMessage(documentJSON)
+			jobs = append(jobs, job)
+		}
+
+		if err := rows.Err(); err != nil {
+			http.Error(w, "server error", http.StatusInternalServerError)
+			return
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "private, no-store")
+		json.NewEncoder(w).Encode(jobs)
+	}
+}
+
+func jobHandler(db *sql.DB) http.HandlerFunc {
+	createHandler := createJobHandler(db)
+	listHandler := listJobsHandler(db)
+
+	return func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			listHandler(w, r)
+		case http.MethodPost:
+			createHandler(w, r)
+		default:
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		}
 	}
 }

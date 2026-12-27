@@ -67,19 +67,19 @@ func main() {
 	}
 
 	http.HandleFunc("/health", healthHandler)
-	http.Handle("/jobs", jwtAuthMiddleware(jwtSecret, createJobHandler(db)))
+	http.Handle("/jobs", jwtAuthMiddleware(jwtSecret, jobHandler(db)))
 	http.Handle(
 		"/jobs/next",
 		deviceTokenMiddleware(
 			deviceToken,
-			http.HandlerFunc(getNextJobHandler(db)),
+			getNextJobHandler(db),
 		),
 	)
 	http.Handle(
 		"/jobs/{id}/ack",
 		deviceTokenMiddleware(
 			deviceToken,
-			http.HandlerFunc(ackJobHandler(db)),
+			ackJobHandler(db),
 		),
 	)
 

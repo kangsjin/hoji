@@ -10,6 +10,7 @@ Hoji stores structured print documents and provides queued jobs when the printer
 
 - `GET /health`: Check the server status
 - `POST /jobs`: Create a structured print job
+- `GET /jobs`: List all jobs in newest-first order
 - `GET /jobs/next`: Return the next queued job to the printer
 - `POST /jobs/{id}/ack`: Mark a printed job as acknowledged
 - Store jobs in the SQLite `jobs` table
@@ -61,3 +62,4 @@ make fmt
 make tidy
 make build
 ```
+
