@@ -19,6 +19,20 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(res)
 }
 
+func rootHandler(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{
+		"service": "hoji-api",
+		"status":  "ok",
+		"message": "Guten Tag",
+	})
+}
+
 func createJobsTable(db *sql.DB) error {
 	_, err := db.Exec(`
         CREATE TABLE IF NOT EXISTS jobs (
@@ -66,6 +80,7 @@ func main() {
 		log.Fatal("HOJI_ESP32_DEVICE_TOKEN is not set")
 	}
 
+	http.HandleFunc("/", rootHandler)
 	http.HandleFunc("/health", healthHandler)
 	http.Handle("/jobs", jwtAuthMiddleware(jwtSecret, jobHandler(db)))
 	http.Handle(
