@@ -2,6 +2,13 @@
 
 Hoji is a personal smart-printer system. A web UI creates structured print documents, a Go server stores them in a SQLite queue, and an ESP32 retrieves and prints them on an EM5820 thermal printer.
 
+![Hoji architecture showing the web app, Go and SQLite server, ESP32, and thermal printer](docs/hoji-architecture.png)
+
+### Related Repositories
+
+- [hoji-ui](https://github.com/kangsjin/hoji-ui) - Web app for composing and submitting print jobs.
+- [hoji-firmware](https://github.com/kangsjin/hoji-firmware) - ESP32 firmware that polls the server and drives the thermal printer.
+
 ## Why Do I Need It?
 
 Hoji stores structured print documents and provides queued jobs when the printer requests them. The ESP32 contacts the server over HTTPS every 30 seconds, parses the document, sends ESC/POS data to the printer, and acknowledges the job.
@@ -62,4 +69,3 @@ make fmt
 make tidy
 make build
 ```
-
